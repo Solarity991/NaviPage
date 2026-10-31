@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         NaviPage - 2005 Google - Homepages
 // @namespace    http://tampermonkey.net/
-// @version      1.0
+// @version      1.1
 // @description  2005-era reskin for Google homepages
 // @author       Sola991
 // @match        *://www.google.com/
@@ -30,6 +30,103 @@
 
     var RETRO_ICON  = "https://retrogoogle.neocities.org/2001/favicon.png";
     var GOOGLE_LOGO = "https://retrogoogle.neocities.org/2004/logo.gif";
+
+    // ---------------------------------------------------------------------
+    // Holiday logos (standard google.com homepage only)
+    // Images live in the Holidays folder on the Neocities site.
+    // To add a holiday: add one entry below with a unique key, the image file
+    // name inside the Holidays folder, and a test(date) function that returns
+    // true on the day(s) it should show. If the image file is missing, the
+    // normal logo is shown instead, so entries are safe to add ahead of time.
+    // Preview any entry by adding #holiday=<key> to the URL (e.g. #holiday=halloween),
+    // or #holiday=none to force the normal logo.
+    // ---------------------------------------------------------------------
+    var HOLIDAY_BASE = "https://retrogooglemobile.neocities.org/Google_files/Holidays/";
+
+    // Date of the nth given weekday in a month (month 1-12, weekday 0=Sun..6=Sat)
+    function nthWeekday(year, month, weekday, n) {
+        var first = new Date(year, month - 1, 1).getDay();
+        return 1 + ((weekday - first + 7) % 7) + (n - 1) * 7;
+    }
+
+    // Date of the last given weekday in a month
+    function lastWeekday(year, month, weekday) {
+        var last = new Date(year, month, 0);
+        return last.getDate() - ((last.getDay() - weekday + 7) % 7);
+    }
+
+    // Easter Sunday (Gregorian), returns {month, day}
+    function easterDate(year) {
+        var a = year % 19, b = Math.floor(year / 100), c = year % 100;
+        var d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+        var g = Math.floor((b - f + 1) / 3);
+        var h = (19 * a + b - d - g + 15) % 30;
+        var i = Math.floor(c / 4), k = c % 4;
+        var l = (32 + 2 * e + 2 * i - h - k) % 7;
+        var m = Math.floor((a + 11 * h + 22 * l) / 451);
+        return {
+            month: Math.floor((h + l - 7 * m + 114) / 31),
+            day: ((h + l - 7 * m + 114) % 31) + 1
+        };
+    }
+
+    function isDate(d, month, day) {
+        return d.getMonth() + 1 === month && d.getDate() === day;
+    }
+
+    var HOLIDAYS = [
+        { key: "newyear",      file: "NewYear05.gif",      test: function(d) { return isDate(d, 1, 1); } },
+        { key: "mlk",          file: "MLKDay05.gif",       test: function(d) { return d.getMonth() === 0 && d.getDate() === nthWeekday(d.getFullYear(), 1, 1, 3); } },
+        { key: "valentines",   file: "Valentines05.gif",   test: function(d) { return isDate(d, 2, 14); } },
+        { key: "presidents",   file: "PresidentsDay05.gif",test: function(d) { return d.getMonth() === 1 && d.getDate() === nthWeekday(d.getFullYear(), 2, 1, 3); } },
+        { key: "stpatricks",   file: "StPatricks05.gif",   test: function(d) { return isDate(d, 3, 17); } },
+        { key: "easter",       file: "Easter05.gif",       test: function(d) { var e = easterDate(d.getFullYear()); return isDate(d, e.month, e.day); } },
+        { key: "mothersday",   file: "MothersDay05.gif",   test: function(d) { return d.getMonth() === 4 && d.getDate() === nthWeekday(d.getFullYear(), 5, 0, 2); } },
+        { key: "memorialday",  file: "MemorialDay05.gif",  test: function(d) { return d.getMonth() === 4 && d.getDate() === lastWeekday(d.getFullYear(), 5, 1); } },
+        { key: "fathersday",   file: "FathersDay05.gif",   test: function(d) { return d.getMonth() === 5 && d.getDate() === nthWeekday(d.getFullYear(), 6, 0, 3); } },
+        { key: "juneteenth",   file: "Juneteenth05.gif",   test: function(d) { return isDate(d, 6, 19); } },
+        { key: "july4",        file: "July4th05.gif",      test: function(d) { return isDate(d, 7, 4); } },
+        { key: "laborday",     file: "LaborDay05.gif",     test: function(d) { return d.getMonth() === 8 && d.getDate() === nthWeekday(d.getFullYear(), 9, 1, 1); } },
+        { key: "halloween",    file: "Halloween05.gif",    test: function(d) { return isDate(d, 10, 31); } },
+        { key: "veteransday",  file: "VeteransDay05.gif",  test: function(d) { return isDate(d, 11, 11); } },
+        { key: "thanksgiving", file: "Thanksgiving05.gif", test: function(d) { return d.getMonth() === 10 && d.getDate() === nthWeekday(d.getFullYear(), 11, 4, 4); } },
+        { key: "christmas",    file: "Christmas05.gif",    test: function(d) { return isDate(d, 12, 24) || isDate(d, 12, 25); } }
+    ];
+
+    function getTodaysHoliday() {
+        var m = /holiday=([a-z0-9]+)/i.exec(window.location.hash || "");
+        var forced = m ? m[1].toLowerCase() : null;
+        if (forced === "none") return null;
+        var now = new Date();
+        for (var i = 0; i < HOLIDAYS.length; i++) {
+            if (forced ? HOLIDAYS[i].key === forced : HOLIDAYS[i].test(now)) return HOLIDAYS[i];
+        }
+        return null;
+    }
+
+    function buildLogoHTML() {
+        var h = getTodaysHoliday();
+        if (!h) {
+            return '<img id="navipage-logo" src="' + GOOGLE_LOGO + '" alt="Google" width="276" height="110">';
+        }
+        // No fixed size on holiday logos, so each image shows at its natural size.
+        return '<img id="navipage-logo" src="' + HOLIDAY_BASE + h.file + '" alt="Google">';
+    }
+
+    // If a holiday image fails to load, fall back to the normal logo.
+    // (Done from script rather than an inline onerror attribute, which Google's CSP can block.)
+    function attachLogoFallback() {
+        var img = document.getElementById("navipage-logo");
+        if (!img || img.getAttribute("src") === GOOGLE_LOGO) return;
+        function useDefault() {
+            img.onerror = null;
+            img.src = GOOGLE_LOGO;
+            img.width = 276;
+            img.height = 110;
+        }
+        img.onerror = useDefault;
+        if (img.complete && img.naturalWidth === 0) useDefault();
+    }
 
     var href = window.location.href;
     var host = window.location.hostname;
@@ -87,8 +184,7 @@
                 <tbody>
                     <tr>
                         <td>
-                            <img src="https://retrogoogle.neocities.org/2004/logo.gif"
-                                 alt="Google" width="276" height="110">
+                            ${buildLogoHTML()}
                         </td>
                     </tr>
                 </tbody>
@@ -155,6 +251,9 @@
 
         // Set the tab title
         document.title = "Google";
+
+        // Fall back to the normal logo if a holiday image is missing
+        attachLogoFallback();
 
         // Apply retro favicon after page replacement
         const isSearch = location.pathname.startsWith("/search");
